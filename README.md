@@ -136,3 +136,29 @@ intervals; validate clock synchronization before unattended deployment.
 ## Data handling
 
 Do not commit real ADU reports, real host inventories, secrets, or private analysis output. The included tests construct synthetic records. The parser emits serial numbers in local JSON; protect that output. SSH collection runs the diagnostic command and creates temporary files only; it does not change RAID configuration.
+
+### Read-only RAID status pilot
+
+Use the same private host configuration for a separate, lightweight status poll:
+
+```sh
+python -m arrayguard.raid --config hosts.yaml --cycles 1
+python -m arrayguard.raid --config hosts.yaml --cycles 2 --interval 60
+```
+
+This polls controller/cache/battery status, logical drive status and rebuild
+percentage (when reported), and physical drive status using three read-only
+SSACLI `show status` queries in one SSH connection per host. It does not create
+ADU reports or change the SQLite state. `stale: false` means collection was
+successful, not that hardware is healthy. Missing percentages and optional
+controller fields are `null`, not zero. Non-rebuild progress is not treated as
+rebuild progress. Unknown hardware states are preserved verbatim; incomplete
+or unsupported output fails closed. RAID-only configurations with at least one
+logical and physical drive per controller are supported in this pilot.
+
+`--run` repeats status polling until interrupted; `--timeout` defaults to 30
+seconds for each host. A failed host is isolated and yields `stale: true`; a
+finite run exits nonzero if any collection failed. For now run status and ADU
+pilots separately: shared scheduling, cross-process coordination, restart
+persistence for RAID status, and monitoring endpoints are not implemented.
+Validate output against SSACLI on real hardware before production use.
