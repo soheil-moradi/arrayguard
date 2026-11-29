@@ -1,6 +1,7 @@
-"""Bounded multi-host collection with in-memory baselines (pilot runner)."""
+"""Bounded multi-host collection with optional persistent baselines (pilot runner)."""
 import argparse
 import json
+import sqlite3
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,7 @@ import yaml
 
 from .collector import CollectionError, collect, ssh_command
 from .core import Snapshot, compare
+from .state import StateStore
 
 
 @dataclass(frozen=True)
@@ -89,12 +91,22 @@ def utc_now():
 class Scheduler:
     """One job per host per cycle. Failures never replace a successful baseline."""
 
-    def __init__(self, config: Config, collector=collect):
+    def __init__(self, config: Config, collector=collect, store=None):
         self.config = config
         self.collector = collector
+        self.store = store
         self.baselines: dict[str, Snapshot] = {}
         self.last_success: dict[str, str] = {}
         self.paused: set[str] = set()
+        if self.store is not None:
+            for host in config.hosts:
+                snapshot, last_success, paused = self.store.load(host)
+                if snapshot is not None:
+                    self.baselines[host.name] = snapshot
+                if last_success is not None:
+                    self.last_success[host.name] = last_success
+                if paused:
+                    self.paused.add(host.name)
 
     def _job(self, host):
         with tempfile.TemporaryDirectory(prefix='arrayguard-') as directory:
@@ -112,8 +124,9 @@ class Scheduler:
                 if name in self.paused:
                     results[name] = dict(host=name, status='paused', stale=True,
                                          last_success=self.last_success.get(name),
-                                         error='Previous timeout; inspect remote cleanup before restarting')
+                                         error='Previous timeout; inspect remote cleanup before resuming')
                     continue
+                current = None
                 try:
                     current = futures[name].result()
                     if current.host != name:
@@ -123,10 +136,14 @@ class Scheduler:
                     # Publish only non-identifying assessment fields; no serials or raw reports.
                     disks = [{k: row[k] for k in ('location', 'event', 'assessment', 'alerts')}
                              for row in findings]
-                    self.baselines[name] = current
-                    self.last_success[name] = utc_now()
+                    for row, finding in zip(disks, findings):
+                        row['incomplete'] = finding.get('incomplete', True)
+                        row['unavailable_counters'] = sorted(k for k, v in finding.get('counters', {}).items() if v is None)
+                        row['unavailable_deltas'] = sorted(k for k, v in finding.get('delta', {}).items() if v is None)
+                        row['counter_decreases'] = finding.get('counter_decreases', [])
+                    success_time = utc_now()
                     results[name] = dict(host=name, status='analyzed' if previous else 'baseline',
-                                         stale=False, last_success=self.last_success[name],
+                                         stale=False, last_success=success_time,
                                          report_timestamp=current.timestamp.isoformat(),
                                          disk_count=len(current.disks), findings=disks)
                 except (CollectionError, ValueError, OSError) as exc:
@@ -135,12 +152,20 @@ class Scheduler:
                         self.paused.add(name)
                     results[name] = dict(host=name, status='error', stale=True,
                                          last_success=self.last_success.get(name), error=str(exc))
+                    current = None
+                if self.store is not None:
+                    self.store.record(host, current, results[name], utc_now(), name in self.paused)
+                if current is not None:
+                    self.baselines[name] = current
+                    self.last_success[name] = results[name]['last_success']
         return list(results.values())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True, type=Path)
+    parser.add_argument('--state', type=Path, help='Private SQLite state file; omit for in-memory mode')
+    parser.add_argument('--resume-host', help='Clear a persistent timeout pause after inspecting remote cleanup')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--cycles', type=int, default=1, help='Number of collection cycles (default: 1)')
     modes.add_argument('--run', action='store_true', help='Continue until interrupted')
@@ -150,9 +175,19 @@ def main():
         positive(args.cycles, 'cycles')
     except (OSError, ValueError, yaml.YAMLError) as exc:
         parser.exit(2, f'arrayguard: invalid config: {exc}\n')
-    scheduler = Scheduler(config)
+    store = None
     count, failed = 0, False
     try:
+        if args.resume_host and args.state is None:
+            raise ValueError('--resume-host requires --state')
+        if args.state is not None:
+            store = StateStore(args.state)
+        if args.resume_host:
+            host = next((h for h in config.hosts if h.name == args.resume_host), None)
+            if host is None:
+                raise ValueError('Unknown or disabled resume host')
+            store.resume(host)
+        scheduler = Scheduler(config, store=store)
         while args.run or count < args.cycles:
             results = scheduler.cycle()
             print(json.dumps({'collected_at': utc_now(), 'hosts': results}), flush=True)
@@ -162,6 +197,11 @@ def main():
                 time.sleep(config.interval_seconds)
     except KeyboardInterrupt:
         return 130
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as exc:
+        parser.exit(2, f'arrayguard: state/scheduler error: {exc}\n')
+    finally:
+        if store is not None:
+            store.close()
     return int(failed)
 
 

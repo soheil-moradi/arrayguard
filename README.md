@@ -71,12 +71,47 @@ scratch directories and deletes them after each job, including failed jobs.
 It emits JSON lines with per-host results: `baseline`, `analyzed`, `error`, or
 `paused`. Failures preserve the last successful snapshot and set `stale: true`.
 A collection timeout pauses the host until an operator checks remote cleanup
-and restarts the runner. The finite runner exits nonzero if any attempt failed.
+and restarts the runner (or explicitly resumes the host in persistent mode).
+The finite runner exits nonzero if any attempt failed.
 Logs may contain private host aliases or diagnostic error messages; keep them
 out of Git. Stop with Ctrl+C; active SSH jobs may take until their timeout to
-finish. State is in memory only, and a restart requires a new baseline.
-This pilot has no persistent state, jitter, distributed queue, HTTP API or
-monitoring exporter yet. Do not deploy unattended until live testing is complete.
+finish. Without `--state`, a restart requires a new baseline.
+This pilot has no jitter, distributed queue, HTTP API or monitoring exporter yet.
+Do not deploy unattended until live testing is complete.
+
+## Persistent pilot state (Linux)
+
+```sh
+mkdir -p -m 700 private
+python -m arrayguard.scheduler --config hosts.yaml --state private/state.db --cycles 1
+# Run again after the approved diagnostic interval, using the same state file.
+python -m arrayguard.scheduler --config hosts.yaml --state private/state.db --cycles 1
+```
+
+Use a private local directory owned by the service user, not a shared/network
+filesystem. The database (0600) stores one latest snapshot and latest attempt and
+successful assessment per host, not time-series history. It contains sensitive
+identifiers and SSH targets; do not publish it. Failure leaves the last success
+intact but records stale status. A database error stops the runner instead of
+silently falling back to RAM. Disabled/removed host rows are retained; do not reuse
+an alias for a different host. Changed target or controller slot is rejected.
+The state file is exclusively locked by one runner; never run different state
+files against overlapping targets. A recorded timeout pause survives restart.
+After verifying that no remote diagnostic is still running and cleanup is safe,
+stop the runner and explicitly resume the affected host:
+
+```sh
+python -m arrayguard.scheduler --config hosts.yaml --state private/state.db \
+    --resume-host lab-01 --cycles 1
+```
+
+A hard process/host crash before a timeout can be recorded is not covered by
+persistent pause; inspect remote jobs before restarting after an abnormal exit.
+`unknown` is not healthy. Findings now include `incomplete`,
+`unavailable_counters`, `unavailable_deltas` and `counter_decreases` to help
+investigate unsupported, missing or reset counters. These fields do not prove
+why a hardware counter is unavailable. Report-local clocks still determine delta
+intervals; validate clock synchronization before unattended deployment.
 
 ## Implemented
 
@@ -86,14 +121,14 @@ monitoring exporter yet. Do not deploy unattended until live testing is complete
 - Per-interval deltas, replacement/missing-disk detection and counter-decrease detection.
 - Provisional rate rules: at least 10 new timeouts or 20 log entries per 15 minutes, normalized over each interval. New selected severe errors trigger `high`; historical severe counters trigger `watch`. Missing baselines produce `unknown` if no stronger rule triggers. `no_rule_triggered` does not prove disk health.
 - One-shot OpenSSH collection with strict host-key checking, timeout, private temporary files, parser validation and non-overwriting publication.
-- Bounded multi-host pilot scheduler with YAML configuration, per-cycle exclusivity, temporary report cleanup and in-memory baselines.
+- Bounded multi-host pilot scheduler with YAML configuration, per-cycle exclusivity, temporary report cleanup and in-memory or optional SQLite baselines.
 - Synthetic unit tests for parser, collector and scheduler, plus local shell tests using a fake SSACLI. No customer reports included.
 
 ## Proposed next steps (not implemented)
 
-- Extend the pilot scheduler with per-host scheduling, jitter, backoff, persistent pause state and controller discovery. Never execute RAID modification commands.
+- Extend the pilot scheduler with per-host scheduling, jitter, backoff and controller discovery. Never execute RAID modification commands.
 - Measure diagnostic collection duration and storage latency on one host before selecting cadence or concurrency. Fast status collection is separate from ADU collection.
-- SQLite state backend storing only latest successful snapshots, last attempts, freshness and assessment. Commit updates atomically. Preserve last successful data on collection errors but mark stale; do not return healthy for missing data. Validate timezones and clock drift for live collection.
+- Validate timezones and clock drift for live collection; add state retention/pruning for retired hosts and crash recovery safeguards.
 - Prometheus cached `/metrics` and Zabbix HTTP/JSON with discovery; external monitoring owns long-term time series. Scrapes must never initiate diagnostics. Include collection age and success metrics. Consider optional serial label cardinality and counter resets.
 - Scale through independent host shards before introducing a broker. If distributed work assignment becomes necessary, evaluate a durable queue and idempotent jobs with leases. Kafka is a separate option for durable event replay, not a prerequisite for monitoring.
 - Live integration, real host permissions, hardware compatibility, status/rebuild parsing, collector security and operational testing are still outstanding. Thresholds and sentinel semantics need validation. No public release or license chosen yet.
