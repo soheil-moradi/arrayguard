@@ -1,6 +1,6 @@
-# ArrayGuard — offline proof of concept
+# ArrayGuard — diagnostic collection prototype
 
-A read-only diagnostic analysis prototype for HPE Smart Array ADU reports. Not a deployed monitoring service and not a vendor-certified failure predictor.
+A read-only diagnostic collection and analysis prototype for HPE Smart Array ADU reports. Not a deployed monitoring service and not a vendor-certified failure predictor.
 
 ## Run
 
@@ -16,6 +16,35 @@ python -m arrayguard --host lab-01 /path/to/report1.zip /path/to/report2.zip
 
 Provide two or more reports from the same host and timezone. The CLI sorts them by the report-local timestamp and outputs JSON for consecutive comparisons. Reports and JSON output may contain sensitive hardware identifiers; keep them private.
 
+## Collect one report over SSH
+
+Requires OpenSSH on the collector, an existing SSH key-based login, a verified host key
+in known_hosts, and SSACLI at `/opt/smartstorageadmin/ssacli/bin/ssacli` on ESXi.
+Use a dedicated key and the least privilege supported by the host. Do not disable
+host-key checking or open SSH access beyond the management network.
+
+```sh
+mkdir -p -m 700 reports
+python -m arrayguard.collector --host lab-01 --target root@192.0.2.10 \
+    --slot 0 --output reports/first.zip
+```
+
+Select the controller slot using `ssacli ctrl all show config` on the host before
+collecting. The command above uses a documentation-only address. Use a stable alias
+for `--host`, and use the same alias for later analysis. Optional flags include
+`--identity-file` and `--timeout` (default 180 seconds). The collector streams the
+ZIP over SSH, validates it using the existing parser, and saves it with mode 0600.
+An existing output file is never overwritten. The remote report is created under
+a unique private `/tmp/arrayguard-*` directory and normally removed by a shell trap.
+Remote cleanup cannot be guaranteed after disconnection or timeout; inspect the
+host for an orphaned diagnostic process or temporary file before retrying. No RAID
+configuration is changed. The host still needs temporary space to generate the
+report. Successful collection does not establish disk health.
+
+Generate a second report at a later time, with a different output filename, and
+use the existing offline CLI to compare both snapshots. Do not schedule repeated
+collection until duration and I/O impact have been measured on a real host.
+
 ## Implemented
 
 - Bounded ZIP member reads and hardened XML parsing.
@@ -23,7 +52,8 @@ Provide two or more reports from the same host and timezone. The CLI sorts them 
 - Selected factory counters and error-log count, with missing values and all-ones hexadecimal fields treated as unknown (conservative provisional policy).
 - Per-interval deltas, replacement/missing-disk detection and counter-decrease detection.
 - Provisional rate rules: at least 10 new timeouts or 20 log entries per 15 minutes, normalized over each interval. New selected severe errors trigger `high`; historical severe counters trigger `watch`. Missing baselines produce `unknown` if no stronger rule triggers. `no_rule_triggered` does not prove disk health.
-- Nine synthetic unit tests. No customer reports included.
+- One-shot OpenSSH collection with strict host-key checking, timeout, private temporary files, parser validation and non-overwriting publication.
+- Synthetic unit tests for parser and collector, plus local shell tests using a fake SSACLI. No customer reports included.
 
 ## Proposed next steps (not implemented)
 
@@ -36,4 +66,4 @@ Provide two or more reports from the same host and timezone. The CLI sorts them 
 
 ## Data handling
 
-Do not commit real ADU reports, real host inventories, secrets, or private analysis output. The included tests construct synthetic records. The parser emits serial numbers in local JSON; protect that output. No SSH or infrastructure changes are made by this prototype.
+Do not commit real ADU reports, real host inventories, secrets, or private analysis output. The included tests construct synthetic records. The parser emits serial numbers in local JSON; protect that output. SSH collection runs the diagnostic command and creates temporary files only; it does not change RAID configuration.
