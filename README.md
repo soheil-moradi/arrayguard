@@ -45,6 +45,39 @@ Generate a second report at a later time, with a different output filename, and
 use the existing offline CLI to compare both snapshots. Do not schedule repeated
 collection until duration and I/O impact have been measured on a real host.
 
+## Multi-host pilot scheduler
+
+Copy `hosts.example.yaml` to the ignored local `hosts.yaml`, edit the host aliases,
+SSH targets and verified controller slots, then restrict access to the file:
+
+```sh
+cp hosts.example.yaml hosts.yaml
+chmod 600 hosts.yaml
+python -m arrayguard.scheduler --config hosts.yaml --cycles 1
+```
+
+The example addresses are reserved for documentation. Set `enabled: false` to
+skip a host; SSH settings and host keys are inherited from OpenSSH. Each host
+currently supports one configured controller slot. Do not configure multiple
+aliases for the same physical endpoint or run multiple schedulers for the same
+hosts. The worker count is bounded (1–64); the host list has no fixed cap.
+
+For an approved pilot after checking storage I/O impact, use `--cycles 2` to
+collect a baseline and analyze a second snapshot in the same process, or `--run`
+for continuous collection. Each cycle completes before the configured interval
+starts; this is a fixed-delay schedule, not a fixed-rate schedule. Start with
+one worker and a conservative interval. The runner creates private local
+scratch directories and deletes them after each job, including failed jobs.
+It emits JSON lines with per-host results: `baseline`, `analyzed`, `error`, or
+`paused`. Failures preserve the last successful snapshot and set `stale: true`.
+A collection timeout pauses the host until an operator checks remote cleanup
+and restarts the runner. The finite runner exits nonzero if any attempt failed.
+Logs may contain private host aliases or diagnostic error messages; keep them
+out of Git. Stop with Ctrl+C; active SSH jobs may take until their timeout to
+finish. State is in memory only, and a restart requires a new baseline.
+This pilot has no persistent state, jitter, distributed queue, HTTP API or
+monitoring exporter yet. Do not deploy unattended until live testing is complete.
+
 ## Implemented
 
 - Bounded ZIP member reads and hardened XML parsing.
@@ -53,11 +86,12 @@ collection until duration and I/O impact have been measured on a real host.
 - Per-interval deltas, replacement/missing-disk detection and counter-decrease detection.
 - Provisional rate rules: at least 10 new timeouts or 20 log entries per 15 minutes, normalized over each interval. New selected severe errors trigger `high`; historical severe counters trigger `watch`. Missing baselines produce `unknown` if no stronger rule triggers. `no_rule_triggered` does not prove disk health.
 - One-shot OpenSSH collection with strict host-key checking, timeout, private temporary files, parser validation and non-overwriting publication.
-- Synthetic unit tests for parser and collector, plus local shell tests using a fake SSACLI. No customer reports included.
+- Bounded multi-host pilot scheduler with YAML configuration, per-cycle exclusivity, temporary report cleanup and in-memory baselines.
+- Synthetic unit tests for parser, collector and scheduler, plus local shell tests using a fake SSACLI. No customer reports included.
 
 ## Proposed next steps (not implemented)
 
-- Host inventory with stable IDs; bounded asynchronous scheduler, per-host exclusivity, jitter, backoff, timeouts and verified SSH host keys. Discover controller slots before collecting. Never execute RAID modification commands.
+- Extend the pilot scheduler with per-host scheduling, jitter, backoff, persistent pause state and controller discovery. Never execute RAID modification commands.
 - Measure diagnostic collection duration and storage latency on one host before selecting cadence or concurrency. Fast status collection is separate from ADU collection.
 - SQLite state backend storing only latest successful snapshots, last attempts, freshness and assessment. Commit updates atomically. Preserve last successful data on collection errors but mark stale; do not return healthy for missing data. Validate timezones and clock drift for live collection.
 - Prometheus cached `/metrics` and Zabbix HTTP/JSON with discovery; external monitoring owns long-term time series. Scrapes must never initiate diagnostics. Include collection age and success metrics. Consider optional serial label cardinality and counter resets.

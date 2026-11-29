@@ -1,0 +1,14 @@
+scheduler:
+  max_workers: 2
+  interval_seconds: 900
+  timeout_seconds: 180
+
+hosts:
+  - name: lab-01
+    target: root@192.0.2.10
+    slot: 0
+    enabled: true
+  - name: lab-02
+    target: root@192.0.2.11
+    slot: 0
+    enabled: true
