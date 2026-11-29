@@ -134,7 +134,7 @@ class Scheduler:
                     previous = self.baselines.get(name)
                     findings = compare(previous, current) if previous else []
                     # Publish only non-identifying assessment fields; no serials or raw reports.
-                    disks = [{k: row[k] for k in ('location', 'event', 'assessment', 'alerts')}
+                    disks = [{k: row[k] for k in ('controller', 'location', 'event', 'assessment', 'alerts')}
                              for row in findings]
                     for row, finding in zip(disks, findings):
                         row['incomplete'] = finding.get('incomplete', True)
@@ -151,7 +151,7 @@ class Scheduler:
                     if isinstance(exc, CollectionError) and 'timed out' in str(exc).lower():
                         self.paused.add(name)
                     results[name] = dict(host=name, status='error', stale=True,
-                                         last_success=self.last_success.get(name), error=str(exc))
+                                         last_success=self.last_success.get(name), error=str(exc), paused=name in self.paused)
                     current = None
                 if self.store is not None:
                     self.store.record(host, current, results[name], utc_now(), name in self.paused)

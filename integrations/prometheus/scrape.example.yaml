@@ -1,0 +1,7 @@
+# Merge into the existing Prometheus scrape_configs; do not replace its config.
+scrape_configs:
+  - job_name: arrayguard
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    static_configs:
+      - targets: ['arrayguard.example.invalid:9108']

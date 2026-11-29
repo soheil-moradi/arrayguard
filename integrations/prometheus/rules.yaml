@@ -1,0 +1,47 @@
+groups:
+  - name: arrayguard
+    rules:
+      - alert: ArrayGuardExporterDown
+        expr: up{job="arrayguard"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: 'ArrayGuard exporter unreachable'}
+      - alert: ArrayGuardCollectionUnavailable
+        expr: arrayguard_collection_up == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: 'Collection missing or stale: {{ $labels.host }} / {{ $labels.source }}'}
+      - alert: ArrayGuardDiagnosticPaused
+        expr: arrayguard_diagnostic_paused == 1
+        labels: {severity: warning}
+        annotations: {summary: 'ADU paused after timeout: {{ $labels.host }}'}
+      - alert: ArrayGuardDiskErrorGrowth
+        expr: arrayguard_disk_assessment == 2
+        labels: {severity: critical}
+        annotations: {summary: 'Diagnostic rule triggered: {{ $labels.host }} / {{ $labels.location }}'}
+      - alert: ArrayGuardHistoricalDiskErrors
+        expr: arrayguard_disk_assessment == 1
+        labels: {severity: warning}
+        annotations: {summary: 'Historical severe errors: {{ $labels.host }} / {{ $labels.location }}'}
+      - alert: ArrayGuardIncompleteDiagnostics
+        expr: arrayguard_disk_incomplete == 1
+        for: 30m
+        labels: {severity: warning}
+        annotations: {summary: 'Incomplete disk diagnostics: {{ $labels.host }} / {{ $labels.location }}'}
+      - alert: ArrayGuardDiskMissing
+        expr: arrayguard_disk_missing == 1
+        labels: {severity: critical}
+        annotations: {summary: 'Disk disappeared: {{ $labels.host }} / {{ $labels.location }}'}
+      - alert: ArrayGuardRAIDNonOK
+        expr: (arrayguard_controller_status != 0) or (arrayguard_physical_drive_status != 0) or (arrayguard_logical_drive_status != 0)
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: 'RAID status non-OK or unknown: {{ $labels.host }}'}
+      - alert: ArrayGuardRAIDFailure
+        expr: (arrayguard_controller_status == 2) or (arrayguard_physical_drive_status == 2) or (arrayguard_logical_drive_status == 2)
+        labels: {severity: critical}
+        annotations: {summary: 'RAID failure state: {{ $labels.host }}'}
+      - alert: ArrayGuardRebuilding
+        expr: arrayguard_rebuilding == 1
+        labels: {severity: warning}
+        annotations: {summary: 'RAID rebuilding: {{ $labels.host }} / {{ $labels.logical_drive }}'}

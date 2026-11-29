@@ -1,0 +1,711 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 6dc9e33ebcc8543da3b34469c1b93577
+    name: Templates/Storage
+  templates:
+  - uuid: 0d35872963df5433ba6d4e16d2d20e74
+    template: ArrayGuard by HTTP
+    name: ArrayGuard by HTTP
+    groups:
+    - name: Templates/Storage
+    macros:
+    - macro: '{$ARRAYGUARD.URL}'
+      value: http://arrayguard.example.invalid:9108
+    items:
+    - uuid: bf354c94b9ee5389b79040b64e56e229
+      name: ArrayGuard cached status
+      type: HTTP_AGENT
+      key: arrayguard.status
+      delay: 30s
+      history: 1h
+      trends: '0'
+      value_type: TEXT
+      url: '{$ARRAYGUARD.URL}/api/v1/status'
+      timeout: 10s
+      triggers:
+      - uuid: d761ee4f70045b4d92928f24deaa11f4
+        expression: nodata(/ArrayGuard by HTTP/arrayguard.status,3m)=1
+        name: ArrayGuard endpoint unavailable
+        priority: HIGH
+    discovery_rules:
+    - uuid: 955df81bbeb65a2083d3249bf64b5514
+      name: Host discovery
+      type: DEPENDENT
+      key: arrayguard.host.discovery
+      delay: '0'
+      lifetime: 30d
+      master_item:
+        key: arrayguard.status
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.discovery
+      item_prototypes:
+      - uuid: d14289d8af865d7a8ee9970afd33dc46
+        name: 'Host {#HOST}: Diagnostic fresh'
+        type: DEPENDENT
+        key: arrayguard.host.diagnostic_up[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['diagnostic_up']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+        trigger_prototypes:
+        - uuid: cd6f2eff632c5116b9216ab8beb78148
+          expression: last(/ArrayGuard by HTTP/arrayguard.host.diagnostic_up[{#ID}])=0
+          name: 'ArrayGuard {#HOST}: diagnostic stale or unavailable'
+          priority: WARNING
+      - uuid: 5dbb3baf3df658f6a734f9920cc27952
+        name: 'Host {#HOST}: RAID fresh'
+        type: DEPENDENT
+        key: arrayguard.host.raid_up[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['raid_up']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+        trigger_prototypes:
+        - uuid: 7fdbe9066d665f23b049863c9b5980d0
+          expression: last(/ArrayGuard by HTTP/arrayguard.host.raid_up[{#ID}])=0
+          name: 'ArrayGuard {#HOST}: RAID status stale or unavailable'
+          priority: HIGH
+      - uuid: b7899254fac65cdf8a4072fa099a34a5
+        name: 'Host {#HOST}: Diagnostic age (s)'
+        type: DEPENDENT
+        key: arrayguard.host.diagnostic_age[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: FLOAT
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['diagnostic_age']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 7e14a4cb14b558518b5e7fb004aeb6d4
+        name: 'Host {#HOST}: RAID age (s)'
+        type: DEPENDENT
+        key: arrayguard.host.raid_age[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: FLOAT
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['raid_age']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 8ed3c24fa1e152878449524424ef0751
+        name: 'Host {#HOST}: High assessments'
+        type: DEPENDENT
+        key: arrayguard.host.diagnostic_high[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['diagnostic_high']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+        trigger_prototypes:
+        - uuid: 4e61bb01e81658ab93c0d2b4ec42d3fc
+          expression: last(/ArrayGuard by HTTP/arrayguard.host.diagnostic_high[{#ID}])>0
+          name: 'ArrayGuard {#HOST}: diagnostic rule triggered'
+          priority: HIGH
+      - uuid: ad908f691c6f56439445dacca1d8bc65
+        name: 'Host {#HOST}: Watch assessments'
+        type: DEPENDENT
+        key: arrayguard.host.diagnostic_watch[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['diagnostic_watch']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: d45e8f7c6e5052ae8894c8de60313fce
+        name: 'Host {#HOST}: Incomplete diagnostics'
+        type: DEPENDENT
+        key: arrayguard.host.diagnostic_unknown[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['diagnostic_unknown']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: a29ed877b4715798bdf7201a32c74b50
+        name: 'Host {#HOST}: Missing disks'
+        type: DEPENDENT
+        key: arrayguard.host.diagnostic_missing[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['diagnostic_missing']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+        trigger_prototypes:
+        - uuid: 0bcab754b2db588991d20068412cc427
+          expression: last(/ArrayGuard by HTTP/arrayguard.host.diagnostic_missing[{#ID}])>0
+          name: 'ArrayGuard {#HOST}: disk missing'
+          priority: HIGH
+      - uuid: a0ae828736d7567eaf62f0be5024d429
+        name: 'Host {#HOST}: Non-OK RAID components'
+        type: DEPENDENT
+        key: arrayguard.host.raid_non_ok[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['raid_non_ok']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+        trigger_prototypes:
+        - uuid: 4fab5bcb3d6c53359486d90ad43077f0
+          expression: last(/ArrayGuard by HTTP/arrayguard.host.raid_non_ok[{#ID}])>0
+          name: 'ArrayGuard {#HOST}: RAID component non-OK or unknown'
+          priority: WARNING
+      - uuid: 4162677bf4f05e3cae22a3bbb87f8ade
+        name: 'Host {#HOST}: Rebuild active'
+        type: DEPENDENT
+        key: arrayguard.host.rebuild_active[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['rebuild_active']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 30864edaa0b65a4d9f13d479c909a190
+        name: 'Host {#HOST}: Minimum known rebuild percentage'
+        type: DEPENDENT
+        key: arrayguard.host.rebuild_percent[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: FLOAT
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['values']['{#ID}']['rebuild_percent']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+    - uuid: 3441cc995798574db3c0ec99970b14f1
+      name: Diagnostic disk discovery
+      type: DEPENDENT
+      key: arrayguard.disk.discovery
+      delay: '0'
+      lifetime: 30d
+      master_item:
+        key: arrayguard.status
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.disk_discovery
+      item_prototypes:
+      - uuid: 0167d751247651639af659a3f6c11f7f
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: Assessment (0 none, 1 watch,
+          2 high, 3 unknown)'
+        type: DEPENDENT
+        key: arrayguard.disk.assessment[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['assessment']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 9edde05113b75982aab1963235f9fe8f
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: Incomplete'
+        type: DEPENDENT
+        key: arrayguard.disk.incomplete[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['incomplete']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: dc09d00b1f255d269a2bbc13d3c58f87
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: Missing'
+        type: DEPENDENT
+        key: arrayguard.disk.missing[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['missing']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 0483a44173905e1ca0736e0a9c360f66
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: hard read'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.hard_read[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['hard_read']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 5cc62143223c5a9aae13dbceccef48e6
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: hard write'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.hard_write[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['hard_write']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 38f0eb928b075a9db2cd076ccad06beb
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: predictive'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.predictive[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['predictive']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: a2c586039fcb5897989a21523e7308d0
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: media'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.media[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['media']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 6b0f58e358235a2ebb3312bb0aae1a59
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: hardware'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.hardware[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['hardware']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 2912144e9cc9546598fe4dcd407187e7
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: timeouts'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.timeouts[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['timeouts']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: f7ed172398c3505a81a0642a63b1671d
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: errors logged'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.errors_logged[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['errors_logged']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 711e50a01d2357c191887284f1db68e7
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: read retry'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.read_retry[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['read_retry']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 1d2cd1128d98579eb5a1481f19eb7448
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: read ecc'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.read_ecc[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['read_ecc']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: aa2eed1c628552eeb609a79057bf1241
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: write retry'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.write_retry[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['write_retry']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 681ee3cd0ad95c0a93fa55e665859c11
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: aborted'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.aborted[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['aborted']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: ade4160627ca5b759dfcf27281f8f5c0
+        name: 'Diagnostic disk {#HOST} / {#LOCATION}: bus faults'
+        type: DEPENDENT
+        key: arrayguard.disk.counters.bus_faults[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['disk_values']['{#ID}']['counters']['bus_faults']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+    - uuid: aae05cc3ebbd56f789a34b5bd4d73788
+      name: Physical disk discovery
+      type: DEPENDENT
+      key: arrayguard.physical.discovery
+      delay: '0'
+      lifetime: 30d
+      master_item:
+        key: arrayguard.status
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.raid_disk_discovery
+      item_prototypes:
+      - uuid: 917788fbad8852259ae1a37d02331474
+        name: 'Physical disk {#HOST} / {#LOCATION}: Status (0 OK, 1 degraded/recovery,
+          2 failed, 3 unknown)'
+        type: DEPENDENT
+        key: arrayguard.physical.status[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['raid_disk_values']['{#ID}']['status']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+    - uuid: 08e7a2676e4851fc8a1c29aac6a7f27c
+      name: Logical drive discovery
+      type: DEPENDENT
+      key: arrayguard.logical.discovery
+      delay: '0'
+      lifetime: 30d
+      master_item:
+        key: arrayguard.status
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.logical_discovery
+      item_prototypes:
+      - uuid: f1db4088314a59e298556e23bce8d268
+        name: 'Logical drive {#HOST} / {#LOCATION}: Status (0 OK, 1 degraded/recovery,
+          2 failed, 3 unknown)'
+        type: DEPENDENT
+        key: arrayguard.logical.status[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['logical_values']['{#ID}']['status']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: 2d5ba3bf09be5ad28326b7b000a01079
+        name: 'Logical drive {#HOST} / {#LOCATION}: Rebuilding'
+        type: DEPENDENT
+        key: arrayguard.logical.rebuilding[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: UNSIGNED
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['logical_values']['{#ID}']['rebuilding']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE
+      - uuid: d83651f5670b506e99376b20bf320d5d
+        name: 'Logical drive {#HOST} / {#LOCATION}: Rebuild percentage'
+        type: DEPENDENT
+        key: arrayguard.logical.rebuild_percent[{#ID}]
+        delay: '0'
+        history: 7d
+        trends: 30d
+        value_type: FLOAT
+        master_item:
+          key: arrayguard.status
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $['logical_values']['{#ID}']['rebuild_percent']
+          error_handler: DISCARD_VALUE
+        - type: JAVASCRIPT
+          parameters:
+          - if (value === "null" || value === "") { throw "Unavailable"; } return
+            value;
+          error_handler: DISCARD_VALUE

@@ -9,3 +9,11 @@ __pycache__/
 hosts.yaml
 reports/
 private/
+*.patch
+.env.*
+!*.example.env
+ssh/
+*.pem
+*.key
+id_rsa*
+id_ed25519*
